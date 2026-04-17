@@ -96,6 +96,26 @@ Build the `GcpTranscriptionEngine(TranscriptionEngine)` implementation in an `en
 5. Ensure it yields only `is_final=True` results, or optionally yields intermediate results with a specific dataclass/flag to differentiate them for the UI/console output.
 ```
 
+
+enhance: let custom phase to be configurable by external config file.
+
+
+~~~
+The current `GcpTranscriptionEngine` is crashing with 'Max duration of 5 minutes reached for stream.' This is a known GCP quota limit. 
+
+Please refactor the `GcpTranscriptionEngine` to implement the "Infinite Streaming" pattern.
+
+**Requirements:**
+1. **Time Tracking:** Implement a timer inside the transcription loop to track the age of the current gRPC stream.
+2. **Graceful Restart:** When the stream duration reaches 290 seconds (just before the 300-second limit), initiate a stream restart.
+3. **Buffer Management:** You must not drop audio from the `AudioSource` while the new stream is connecting. Maintain a local audio buffer or queue. 
+4. **Result Bridging:** When the stream restarts, the first few seconds of the new stream might overlap with the final audio of the old stream (to preserve context). Handle the logic to ensure that final text outputs are concatenated cleanly and that overlapping audio doesn't result in heavily duplicated text printed to the console.
+5. Ensure that the `is_final=True` flags are properly parsed and flushed to the output `.txt` file before closing the old stream.
+
+Keep the implementation within the existing Strategy Pattern architecture we established.
+~~~
+
+
 ### Prompt 4: The Local M3 Transcriber (Apple Silicon Optimized)
 This is the most complex step. Local models are batch-oriented, so we must build a sliding window or Voice Activity Detection (VAD) buffer to simulate streaming.
 
@@ -114,3 +134,7 @@ Build the `LocalM3TranscriptionEngine(TranscriptionEngine)` in an `engines/local
 ### Architectural Notes for Your Review
 * **Latency:** The local M3 implementation (Prompt 4) will inherently have higher latency than GCP's gRPC stream. You are chunking audio based on silence and processing it in micro-batches.
 * **Dependency Management:** Segregate your dependencies. GCP requires `google-cloud-speech`. Local M3 requires `mlx-whisper` or `faster-whisper`, plus `pyaudio` and potentially a VAD library. Use optional dependency groups in your `pyproject.toml` or `requirements.txt` (e.g., `pip install .[gcp,local]`) so the tool remains lightweight if deployed in an environment that only needs one backend.
+
+
+
+- [ ] postprocess: review errors, diaryzation

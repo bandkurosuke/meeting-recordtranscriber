@@ -4,3 +4,7 @@ grpcio>=1.59.0
 python-dotenv>=1.0.0
 pydantic>=2.7.0
 pydantic-settings>=2.3.0
+
+# Local M3 engine (Apple MLX — install only on Apple Silicon)
+mlx-whisper>=0.3.0
+numpy>=1.24.0

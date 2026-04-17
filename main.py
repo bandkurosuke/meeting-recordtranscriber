@@ -99,12 +99,13 @@ def build_engine(config: AppConfig) -> TranscriptionEngine:
             from engines.gcp import GcpTranscriptionEngine
             return GcpTranscriptionEngine(config)
         case EngineType.LOCAL:
-            # TODO: from engines.local import LocalTranscriptionEngine
-            #       return LocalTranscriptionEngine(config)
             raise NotImplementedError(
                 "LocalTranscriptionEngine is not yet implemented. "
                 "See engines/local.py (to be created)."
             )
+        case EngineType.LOCAL_M3:
+            from engines.local_m3 import LocalM3TranscriptionEngine
+            return LocalM3TranscriptionEngine(config)
         case _:
             raise ValueError(f"Unknown engine type: {config.engine_type!r}")
 

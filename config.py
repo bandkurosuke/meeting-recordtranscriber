@@ -139,6 +139,7 @@ class EngineType(StrEnum):
 
     GCP = "gcp"
     LOCAL = "local"
+    LOCAL_M3 = "local_m3"
 
 
 class AppConfig(BaseSettings):
@@ -277,6 +278,49 @@ class AppConfig(BaseSettings):
         description=(
             "Yield interim (is_final=False) transcript results to the console. "
             "Set to False to show only committed final results."
+        ),
+    )
+
+    # ------------------------------------------------------------------
+    # Local M3 engine (mlx-whisper)
+    # ------------------------------------------------------------------
+    local_model_repo: str = Field(
+        default="mlx-community/whisper-large-v3-turbo",
+        description="Hugging Face model repo for mlx-whisper (engine_type='local_m3').",
+    )
+    force_flush_s: float = Field(
+        default=5.0,
+        ge=1.0,
+        le=60.0,
+        description=(
+            "Seconds of accumulated audio before a force-flush to Whisper, "
+            "regardless of VAD state. Prevents unbounded latency."
+        ),
+    )
+    vad_silence_db: float = Field(
+        default=-40.0,
+        le=0.0,
+        description=(
+            "RMS energy threshold in dBFS below which a chunk is considered silent. "
+            "Typical speech is -20 to -30 dBFS; background noise is -50 to -60 dBFS."
+        ),
+    )
+    vad_silence_duration_s: float = Field(
+        default=0.8,
+        ge=0.1,
+        le=5.0,
+        description=(
+            "Consecutive seconds of silence required to trigger a flush. "
+            "Lower values flush more eagerly; higher values merge shorter pauses."
+        ),
+    )
+    vad_min_speech_s: float = Field(
+        default=0.5,
+        ge=0.1,
+        le=10.0,
+        description=(
+            "Minimum seconds of accumulated audio before a silence-triggered flush. "
+            "Prevents flushing tiny fragments that produce hallucinations."
         ),
     )
 
