@@ -9,15 +9,122 @@ Settings are loaded in priority order (highest → lowest):
 Example .env:
     GCP_PROJECT_ID=my-project
     GOOGLE_APPLICATION_CREDENTIALS=/path/to/sa.json
+
+Custom phrases file
+-------------------
+Set ``custom_phrases_file`` (or ``--phrases-file`` CLI flag) to load
+domain-specific vocabulary from an external file.  Two formats are supported:
+
+    # phrases.txt  — one phrase per line; lines starting with # are comments
+    山崎さん
+    Antigravity
+    # technical terms
+    VLESS
+
+    // phrases.json — JSON list or {"phrases": [...]}
+    ["山崎さん", "Antigravity", "VLESS"]
+
+Phrases from the file are merged with any inline ``custom_phrases`` entries
+(duplicates removed, file phrases listed first).
 """
 
 from __future__ import annotations
 
+import json
 from enum import StrEnum
 from pathlib import Path
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+# ---------------------------------------------------------------------------
+# Phrases file loaders
+# ---------------------------------------------------------------------------
+
+
+def _load_phrases_txt(path: Path) -> list[str]:
+    """
+    Load phrases from a plain-text file.
+
+    Rules:
+    - One phrase per line.
+    - Lines starting with ``#`` (after stripping) are treated as comments and skipped.
+    - Blank lines are skipped.
+
+    Parameters
+    ----------
+    path:
+        Path to the ``.txt`` file.
+
+    Returns
+    -------
+    list[str]
+        Ordered list of non-empty, non-comment phrases.
+    """
+    phrases: list[str] = []
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if line and not line.startswith("#"):
+            phrases.append(line)
+    return phrases
+
+
+def _load_phrases_json(path: Path) -> list[str]:
+    """
+    Load phrases from a JSON file.
+
+    Accepted structures:
+
+    .. code-block:: json
+
+        ["phrase1", "phrase2"]
+
+    .. code-block:: json
+
+        {"phrases": ["phrase1", "phrase2"]}
+
+    Parameters
+    ----------
+    path:
+        Path to the ``.json`` file.
+
+    Returns
+    -------
+    list[str]
+        Ordered list of phrases.
+
+    Raises
+    ------
+    ValueError
+        If the JSON structure is not a list or a ``{"phrases": [...]}`` object,
+        or if any element is not a string.
+    json.JSONDecodeError
+        If the file is not valid JSON.
+    """
+    data = json.loads(path.read_text(encoding="utf-8"))
+
+    if isinstance(data, list):
+        phrases = data
+    elif isinstance(data, dict) and "phrases" in data:
+        phrases = data["phrases"]
+    else:
+        raise ValueError(
+            f"Unsupported JSON structure in '{path}'. "
+            'Expected a list ["p1","p2"] or an object {"phrases": ["p1","p2"]}.'
+        )
+
+    if not all(isinstance(p, str) for p in phrases):
+        raise ValueError(
+            f"All entries in '{path}' must be strings. "
+            "Found non-string values in the phrases list."
+        )
+    return phrases
+
+
+# ---------------------------------------------------------------------------
+# Enums
+# ---------------------------------------------------------------------------
 
 
 class SourceType(StrEnum):
@@ -78,7 +185,19 @@ class AppConfig(BaseSettings):
     )
     custom_phrases: list[str] = Field(
         default=["山崎さん", "Antigravity", "VLESS"],
-        description="Domain-specific terms boosted during recognition.",
+        description=(
+            "Domain-specific terms boosted during recognition. "
+            "Merged with phrases loaded from custom_phrases_file (file first, then inline)."
+        ),
+    )
+    custom_phrases_file: Path | None = Field(
+        default=None,
+        description=(
+            "Path to a .txt or .json file containing custom phrases. "
+            "Loaded and merged with custom_phrases at startup. "
+            "Supported formats: one phrase per line (.txt, # comments allowed); "
+            'JSON list ["p1","p2"] or object {"phrases":["p1","p2"]} (.json).'
+        ),
     )
 
     # ------------------------------------------------------------------
@@ -146,11 +265,63 @@ class AppConfig(BaseSettings):
     # ------------------------------------------------------------------
     # Validators
     # ------------------------------------------------------------------
-    @field_validator("audio_file", "google_application_credentials", mode="before")
+    @field_validator(
+        "audio_file", "google_application_credentials", "custom_phrases_file",
+        mode="before",
+    )
     @classmethod
     def _coerce_path(cls, v: str | Path | None) -> Path | None:
         """Accept string paths from env vars and coerce to ``Path``."""
         return Path(v) if v else None
+
+    @model_validator(mode="after")
+    def _load_custom_phrases_file(self) -> "AppConfig":
+        """
+        Load phrases from ``custom_phrases_file`` and merge with ``custom_phrases``.
+
+        File phrases are prepended so they take precedence in GCP boost ordering.
+        Duplicates are removed while preserving order (file phrases → inline phrases).
+
+        Raises
+        ------
+        FileNotFoundError
+            If ``custom_phrases_file`` is set but does not exist on disk.
+        ValueError
+            If the file extension is not ``.txt`` or ``.json``, or if the
+            JSON structure is not a list or ``{"phrases": [...]}`` object.
+        """
+        if self.custom_phrases_file is None:
+            return self
+
+        path = self.custom_phrases_file
+        if not path.exists():
+            raise FileNotFoundError(
+                f"custom_phrases_file not found: {path}\n"
+                "Check the --phrases-file path and try again."
+            )
+
+        suffix = path.suffix.lower()
+        if suffix in (".txt", ".text"):
+            file_phrases = _load_phrases_txt(path)
+        elif suffix == ".json":
+            file_phrases = _load_phrases_json(path)
+        else:
+            raise ValueError(
+                f"Unsupported phrases file format: '{suffix}'. "
+                "Use .txt (one phrase per line) or .json (list or {\"phrases\": [...]})."
+            )
+
+        # Merge: file phrases first, then inline; deduplicate preserving order.
+        seen: set[str] = set()
+        merged: list[str] = []
+        for phrase in file_phrases + self.custom_phrases:
+            if phrase and phrase not in seen:
+                seen.add(phrase)
+                merged.append(phrase)
+
+        # Pydantic frozen models require object.__setattr__ for post-init mutation.
+        object.__setattr__(self, "custom_phrases", merged)
+        return self
 
     @model_validator(mode="after")
     def _require_audio_file_for_file_source(self) -> "AppConfig":

@@ -1,0 +1,23 @@
+# meetinghearer — custom phrases example
+# Copy this file to phrases.txt and pass it with:
+#   python main.py --phrases-file phrases.txt
+#
+# Rules:
+#   - One phrase per line
+#   - Lines starting with # are comments (ignored)
+#   - Blank lines are ignored
+#   - Phrases are case-sensitive
+
+# ---- People / names ----
+山崎さん
+田中部長
+Yamada-san
+
+# ---- Project / product names ----
+Antigravity
+MeetingHearer
+
+# ---- Technical terms ----
+VLESS
+gRPC
+PyAudio

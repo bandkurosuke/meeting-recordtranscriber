@@ -297,6 +297,16 @@ def _parse_args() -> dict[str, Any]:
         default=None,
         help="Suppress interim results; print only final committed transcriptions.",
     )
+    parser.add_argument(
+        "--phrases-file",
+        dest="custom_phrases_file",
+        type=Path,
+        default=None,
+        help=(
+            "Path to a .txt or .json file of custom phrases to boost during recognition. "
+            "Merged with built-in custom_phrases (file phrases listed first)."
+        ),
+    )
 
     namespace = parser.parse_args()
     # Filter out args the user did not supply so AppConfig falls back to
