@@ -1,0 +1,19 @@
+# Virtual environment
+.venv/
+
+# Environment / secrets
+.env
+
+# Claude Code local settings
+.claude/
+
+# Transcript output files (keep the folder, ignore contents)
+data/*
+!data/.gitkeep
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# macOS
+.DS_Store
