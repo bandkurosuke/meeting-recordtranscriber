@@ -239,6 +239,32 @@ class AppConfig(BaseSettings):
     # ------------------------------------------------------------------
     # Playback / simulation
     # ------------------------------------------------------------------
+    # ------------------------------------------------------------------
+    # GCP streaming — infinite stream settings
+    # ------------------------------------------------------------------
+    stream_restart_s: int = Field(
+        default=290,
+        ge=60,
+        le=299,
+        description=(
+            "Seconds elapsed before proactively restarting the GCP gRPC stream. "
+            "GCP hard-limits streams to 300 s; default 290 s leaves a 10 s safety margin."
+        ),
+    )
+    bridge_audio_s: float = Field(
+        default=2.0,
+        ge=0.0,
+        le=10.0,
+        description=(
+            "Seconds of audio to replay into the new stream at restart for context. "
+            "Replayed chunks overlap with the old stream; duplicates are filtered by "
+            "the dedup window."
+        ),
+    )
+
+    # ------------------------------------------------------------------
+    # Playback / simulation
+    # ------------------------------------------------------------------
     simulate_realtime: bool = Field(
         default=False,
         description=(
