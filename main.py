@@ -175,8 +175,9 @@ async def run(config: AppConfig) -> None:
     source: AudioSource = build_audio_source(config)
     engine: TranscriptionEngine = build_engine(config)
 
-    # Expose source to the shutdown handler so Ctrl+C can close it cleanly.
+    # Expose source and current task to the shutdown handler.
     _shutdown_registry["source"] = source
+    _shutdown_registry["task"] = asyncio.current_task()
 
     print(f"Source  : {config.source_type.value}")
     print(f"Engine  : {config.engine_type.value}  ({config.model_name})")
@@ -206,6 +207,11 @@ def _install_signal_handlers(loop: asyncio.AbstractEventLoop) -> None:
         source: AudioSource | None = _shutdown_registry.get("source")
         if source is not None:
             loop.create_task(source.close())
+        # Cancel the main task to unblock any pending await (e.g. run_in_executor
+        # during Whisper inference) that won't notice the source closing.
+        task: asyncio.Task | None = _shutdown_registry.get("task")
+        if task is not None:
+            task.cancel()
 
     loop.add_signal_handler(signal.SIGINT, _handler, signal.SIGINT)
     loop.add_signal_handler(signal.SIGTERM, _handler, signal.SIGTERM)
@@ -338,7 +344,7 @@ def main() -> None:
     except NotImplementedError as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         sys.exit(2)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, asyncio.CancelledError):
         pass
     finally:
         loop.close()

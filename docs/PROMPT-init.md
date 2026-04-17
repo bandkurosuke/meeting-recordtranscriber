@@ -131,6 +131,9 @@ Build the `LocalM3TranscriptionEngine(TranscriptionEngine)` in an `engines/local
 4. Ensure the heavy ML inference runs in a `ThreadPoolExecutor` or `ProcessPoolExecutor` so it does not block the async event loop receiving the audio chunks.
 ```
 
+[INFO] Received SIGINT, shutting down...
+
+
 ### Architectural Notes for Your Review
 * **Latency:** The local M3 implementation (Prompt 4) will inherently have higher latency than GCP's gRPC stream. You are chunking audio based on silence and processing it in micro-batches.
 * **Dependency Management:** Segregate your dependencies. GCP requires `google-cloud-speech`. Local M3 requires `mlx-whisper` or `faster-whisper`, plus `pyaudio` and potentially a VAD library. Use optional dependency groups in your `pyproject.toml` or `requirements.txt` (e.g., `pip install .[gcp,local]`) so the tool remains lightweight if deployed in an environment that only needs one backend.
@@ -138,3 +141,5 @@ Build the `LocalM3TranscriptionEngine(TranscriptionEngine)` in an `engines/local
 
 
 - [ ] postprocess: review errors, diaryzation
+- [ ] problem: local model accuracy bad
+
